@@ -13,7 +13,9 @@
 package io.openliberty.tools.intellij.lsp4jakarta.lsp4ij;
 
 import com.intellij.openapi.application.ApplicationManager;
+import io.openliberty.tools.intellij.lsp4jakarta.version.JakartaDiagnostic;
 import io.openliberty.tools.intellij.lsp4jakarta.version.JakartaDiagnosticsSettings;
+import io.openliberty.tools.intellij.lsp4jakarta.version.JakartaVersion;
 import com.intellij.openapi.util.Computable;
 import io.openliberty.tools.intellij.lsp4mp4ij.psi.core.java.completion.CompletionHandler;
 import io.openliberty.tools.intellij.lsp4mp4ij.psi.core.java.diagnostics.DiagnosticsHandler;
@@ -21,6 +23,7 @@ import io.openliberty.tools.intellij.lsp4mp4ij.psi.core.utils.IPsiUtils;
 import io.openliberty.tools.intellij.lsp4mp4ij.psi.internal.core.java.codeaction.CodeActionHandler;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CompletionList;
+import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4jakarta.commons.*;
 import org.eclipse.lsp4mp.commons.MicroProfileJavaCodeActionParams;
@@ -28,6 +31,7 @@ import org.eclipse.lsp4mp.commons.MicroProfileJavaCompletionParams;
 import org.eclipse.lsp4mp.commons.MicroProfileJavaDiagnosticsParams;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public final class PropertiesManagerForJakarta {
 
@@ -59,7 +63,25 @@ public final class PropertiesManagerForJakarta {
      * @return diagnostics for the given uris list.
      */
     public List<PublishDiagnosticsParams> diagnostics(JakartaJavaDiagnosticsParams params, IPsiUtils utils) {
-        return diagnosticsHandler.collectDiagnostics(adapt(params), utils);
+        List<PublishDiagnosticsParams> result = diagnosticsHandler.collectDiagnostics(adapt(params), utils);
+        JakartaJavaDiagnosticsSettings settings = params.getSettings();
+        JakartaVersion selectedVersion = JakartaVersion.fromLabel(settings != null ? settings.getSelectedVersion() : null);
+        if (selectedVersion != JakartaVersion.UNKNOWN) {
+            result.forEach(publish -> publish.setDiagnostics(filterByJakartaVersion(publish.getDiagnostics(), selectedVersion)));
+        }
+        return result;
+    }
+
+    /**
+     * Removes the diagnostics that do not apply to the Jakarta EE version selected for the project.
+     * Diagnostics whose code is not registered in {@link JakartaDiagnostic} are kept.
+     */
+    private static List<Diagnostic> filterByJakartaVersion(List<Diagnostic> diagnostics, JakartaVersion version) {
+        return diagnostics.stream().filter(diagnostic -> {
+            JakartaDiagnostic jakartaDiagnostic = diagnostic.getCode() == null || diagnostic.getCode().isRight()
+                    ? null : JakartaDiagnostic.getByCodeOrNull(diagnostic.getCode().getLeft());
+            return jakartaDiagnostic == null || jakartaDiagnostic.isApplicableTo(version);
+        }).collect(Collectors.toList());
     }
 
     /**

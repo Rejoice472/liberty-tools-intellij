@@ -19,7 +19,6 @@ import io.openliberty.tools.intellij.lsp4mp4ij.psi.core.java.codeaction.IJavaCod
 import io.openliberty.tools.intellij.lsp4mp4ij.psi.core.java.codeaction.JavaCodeActionContext;
 import io.openliberty.tools.intellij.lsp4mp4ij.psi.core.java.codeaction.JavaCodeActionResolveContext;
 import org.eclipse.lsp4j.CodeAction;
-import org.eclipse.lsp4j.CodeActionKind;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.Diagnostic;
 
@@ -52,10 +51,9 @@ public class ResetVersionQuickFix implements IJavaCodeActionParticipant {
         command.setCommand(RESET_VERSION_COMMAND);
         command.setArguments(Collections.singletonList(projectUri));
 
-        CodeAction codeAction = new CodeAction();
-        codeAction.setTitle(Messages.getMessage("ChangeJakartaEEVersion"));
-        codeAction.setKind(CodeActionKind.QuickFix);
-        codeAction.setDiagnostics(Collections.singletonList(diagnostic));
+        // The server advertises resolve support, so the client resolves every code action and needs the
+        // resolve data to find this participant. createCodeAction sets the data, the kind and the diagnostic.
+        CodeAction codeAction = JDTUtils.createCodeAction(context, diagnostic, Messages.getMessage("ChangeJakartaEEVersion"), getParticipantId());
         codeAction.setCommand(command);
 
         return Collections.singletonList(codeAction);

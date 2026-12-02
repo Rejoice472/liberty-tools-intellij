@@ -103,10 +103,18 @@ public final class JakartaLanguageClient extends IndexAwareLanguageClient implem
   @Override
   public CompletableFuture<ProjectLabelInfoEntry> getJavaProjectLabels(JakartaJavaProjectLabelsParams jakartaJavaProjectLabelsParams) {
     final IPsiUtils utils = PsiUtilsLSImpl.getInstance(getProject());
+    // The Jakarta versions are only computed on request because it is costly. The flag is part of the
+    // coalesce key so that a request without versions and a request with versions do not cancel each other.
+    final boolean computeJakartaVersions = jakartaJavaProjectLabelsParams.isComputeJakartaVersions();
+    // TODO remove: temporary log to check the version cache. computeJakartaVersions=true is only sent by the
+    // language server after a cache miss (not in memory and no version file), so false means no analysis is done.
+    System.out.println("[Jakarta version] getJavaProjectLabels uri=" + jakartaJavaProjectLabelsParams.getUri()
+            + ", computeJakartaVersions=" + computeJakartaVersions
+            + (computeJakartaVersions ? " -> CACHE MISS, classpath analysis will run" : " -> no analysis"));
     final var coalesceBy = new CoalesceByKey("jakarta/java/projectLabels",
-            jakartaJavaProjectLabelsParams.getUri(), jakartaJavaProjectLabelsParams.getTypes());
+            jakartaJavaProjectLabelsParams.getUri(), jakartaJavaProjectLabelsParams.getTypes(), computeJakartaVersions);
     return runAsBackground("Computing Java projects labels",
-            monitor -> adapt(ProjectLabelManager.getInstance().getProjectLabelInfo(adapt(jakartaJavaProjectLabelsParams), utils)), coalesceBy);
+            monitor -> adapt(ProjectLabelManager.getInstance().getProjectLabelInfo(adapt(jakartaJavaProjectLabelsParams), utils), computeJakartaVersions), coalesceBy);
   }
 
   // Support the message "jakarta/java/workspaceLabels"
@@ -115,7 +123,7 @@ public final class JakartaLanguageClient extends IndexAwareLanguageClient implem
     final IPsiUtils utils = PsiUtilsLSImpl.getInstance(getProject());
     final var coalesceBy = new CoalesceByKey("jakarta/java/workspaceLabels");
     return runAsBackground("Computing All Java projects labels",
-            monitor -> adapt(ProjectLabelManager.getInstance().getProjectLabelInfo(utils)), coalesceBy);
+            monitor -> adapt(ProjectLabelManager.getInstance().getProjectLabelInfo(utils), true), coalesceBy);
   }
 
   // Support the message "jakarta/java/fileInfo"
@@ -164,24 +172,26 @@ public final class JakartaLanguageClient extends IndexAwareLanguageClient implem
   // from LSP4MP and LSPJakarta that are otherwise identical except for their class names. Once
   // LSP4MP and LSP4Jakarta have a common/unified client API, the "adapt" methods can be removed.
 
-  private List<ProjectLabelInfoEntry> adapt(List<org.eclipse.lsp4mp.commons.ProjectLabelInfoEntry> mpEntries) {
+  private List<ProjectLabelInfoEntry> adapt(List<org.eclipse.lsp4mp.commons.ProjectLabelInfoEntry> mpEntries, boolean computeJakartaVersions) {
     if (mpEntries != null) {
       final List<ProjectLabelInfoEntry> jakartaEntries = new ArrayList<>();
-      mpEntries.forEach(x -> jakartaEntries.add(adapt(x)));
+      mpEntries.forEach(x -> jakartaEntries.add(adapt(x, computeJakartaVersions)));
       return jakartaEntries;
     }
     return null;
   }
 
-  private ProjectLabelInfoEntry adapt(org.eclipse.lsp4mp.commons.ProjectLabelInfoEntry mpEntry) {
+  private ProjectLabelInfoEntry adapt(org.eclipse.lsp4mp.commons.ProjectLabelInfoEntry mpEntry, boolean computeJakartaVersions) {
     // The project label entries are named after their module
     final Module module = mpEntry.getName() != null ? ModuleManager.getInstance(getProject()).findModuleByName(mpEntry.getName()) : null;
     if (module == null) {
       return new ProjectLabelInfoEntry(mpEntry.getUri(), mpEntry.getName(), mpEntry.getLabels(), Collections.emptyList());
     }
+    String a = JDTUtils.getProjectURI(module);
+    System.out.print("@@@@@@@@ getProjectURI --- >" + a);
     // The server needs a directory URI (not the module name) to identify the project and store its version file
-    return new ProjectLabelInfoEntry(JDTUtils.getProjectURI(module), mpEntry.getName(), mpEntry.getLabels(),
-            JakartaVersionDetector.detectVersions(module));
+    return new ProjectLabelInfoEntry(a, mpEntry.getName(), mpEntry.getLabels(),
+            computeJakartaVersions ? JakartaVersionDetector.detectVersions(module) : Collections.emptyList());
   }
 
   private MicroProfileJavaProjectLabelsParams adapt(JakartaJavaProjectLabelsParams params) {

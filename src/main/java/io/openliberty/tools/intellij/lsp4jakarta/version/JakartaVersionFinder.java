@@ -199,7 +199,7 @@ public class JakartaVersionFinder {
      * @return all known Jakarta EE versions as a list
      */
     public static List<JakartaVersion> getAllKnownVersions() {
-        return Arrays.asList(JakartaVersion.EE_11, JakartaVersion.EE_10, JakartaVersion.EE_9, JakartaVersion.EE_8);
+        return Arrays.asList(JakartaVersion.EE_11, JakartaVersion.EE_10, JakartaVersion.EE_9);
     }
 
     private static boolean isUnknownVersion(List<JakartaVersion> detectedVersions) {
